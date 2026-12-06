@@ -62,14 +62,14 @@ async def process_batch(connection: psycopg.AsyncConnection, embedder: Embedder,
     async with connection.transaction():
         for incoming, reason in rejected:
             await store.save_dead_letter(connection, incoming.message_id, reason, incoming.body)
-        if events:
+        if events: # If the list contains any valid events, process them: merge company updates, generate embeddings when needed, and save to PostgreSQL.
             await _apply_events(connection, embedder, events)
     return BatchResult(applied=len(events), dead_lettered=len(rejected))
 
 
 async def _apply_events(connection: psycopg.AsyncConnection, embedder: Embedder, events: list[CompanyEvent]) -> None:
-    current = await store.load_companies(connection, sorted({e.registration_number for e in events}))
-    for event in events:  # arrival order; `merge` makes the result independent of it
+    current = await store.load_companies(connection, sorted({e.registration_number for e in events})) #It loads existing company records so incoming events can be merged with their current data.For example, an event might supply a new name but no description. Loading the current company lets the worker keep the existing description and check timestamps so older events don’t overwrite newer values.
+    for event in events:  
         current[event.registration_number] = merge(current.get(event.registration_number), event)
 
     touched = {e.registration_number for e in events}
@@ -135,7 +135,7 @@ async def run(idle_exit: float | None = None, embedder: Embedder | None = None) 
     amqp = await aio_pika.connect_robust(config.rabbitmq_url()) #connects your consumer to RabbitMQ
     async with amqp: #Keeps the connection open while this block runs, then closes it when the block exits
         channel = await amqp.channel() #Opens a channel inside the connectio
-        await channel.set_qos(prefetch_count=BATCH_SIZE * 2) #deliver up to 200 messages to this consumer and keep them assigned to it until acknowledged.
+        await channel.set_qos(prefetch_count=BATCH_SIZE * 2) #deliver up to 200 messages to this consumer and keep them assigned to it until acknowledged. Receive up to 200, Process and acknowledge 100, RabbitMQ can send another 100, Continue processing…
         queue = await channel.declare_queue(QUEUE, durable=True) #Creates or accesses the RabbitMQ queue named company-events.
         inbox: asyncio.Queue[AbstractIncomingMessage] = asyncio.Queue() #Creates an empty queue in Python memory to hold incoming messages.
         await queue.consume(inbox.put) #Registers inbox.put as a callback. Each time RabbitMQ delivers one message, it calls inbox.put(message).
