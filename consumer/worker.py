@@ -87,7 +87,7 @@ async def process_with_isolation(connection: psycopg.AsyncConnection, embedder: 
     """Like `process_batch`, but if something unexpected breaks the batch, retry one message at a time so a
     single poison message is dead-lettered instead of blocking the others. Database outages still raise."""
     try:
-        return await process_batch(connection, embedder, batch)
+        return await process_batch(connection, embedder, batch) #Processes the batch using the database connection and embedder, waits for completion, then returns the counts of applied and dead-lettered messages.
     except psycopg.OperationalError:
         raise
     except Exception:
@@ -123,31 +123,30 @@ async def _next_batch(inbox: "asyncio.Queue[AbstractIncomingMessage]", idle_exit
     return batch
 
 
-def _to_incoming(message: AbstractIncomingMessage) -> Incoming:
+def _to_incoming(message: AbstractIncomingMessage) -> Incoming: #It converts a RabbitMQ message into a simpler Incoming object containing two fields: Incoming(message_id, body) 
     return Incoming(message.message_id or hashlib.sha256(message.body).hexdigest(), message.body)
 
 
 async def run(idle_exit: float | None = None, embedder: Embedder | None = None) -> BatchResult:
-    embedder = embedder or FastEmbedder()
-    if isinstance(embedder, FastEmbedder):
+    embedder = embedder or FastEmbedder() # embedding model is sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+    if isinstance(embedder, FastEmbedder): #The check exists because run() can also receive a different embedder—for example, a fake one used in tests. That embedder might support embed() without having a warm_up() method.
         await asyncio.to_thread(embedder.warm_up)  # download and load the model before accepting messages
 
-    amqp = await aio_pika.connect_robust(config.rabbitmq_url())
-    async with amqp:
-        channel = await amqp.channel()
-        await channel.set_qos(prefetch_count=BATCH_SIZE * 2)
-        # The registry team owns this queue: durable, no extra arguments. Declaring it differently would fail.
-        queue = await channel.declare_queue(QUEUE, durable=True)
-        inbox: asyncio.Queue[AbstractIncomingMessage] = asyncio.Queue()
-        await queue.consume(inbox.put)
+    amqp = await aio_pika.connect_robust(config.rabbitmq_url()) #connects your consumer to RabbitMQ
+    async with amqp: #Keeps the connection open while this block runs, then closes it when the block exits
+        channel = await amqp.channel() #Opens a channel inside the connectio
+        await channel.set_qos(prefetch_count=BATCH_SIZE * 2) #deliver up to 200 messages to this consumer and keep them assigned to it until acknowledged.
+        queue = await channel.declare_queue(QUEUE, durable=True) #Creates or accesses the RabbitMQ queue named company-events.
+        inbox: asyncio.Queue[AbstractIncomingMessage] = asyncio.Queue() #Creates an empty queue in Python memory to hold incoming messages.
+        await queue.consume(inbox.put) #Registers inbox.put as a callback. Each time RabbitMQ delivers one message, it calls inbox.put(message).
 
         total = BatchResult()
-        connection = await db.connect(config.database_url())
+        connection = await db.connect(config.database_url()) #connects to PostgreSQL
         log.info("consuming %s", QUEUE)
         try:
-            while (batch := await _next_batch(inbox, idle_exit)) is not None:
+            while (batch := await _next_batch(inbox, idle_exit)) is not None: #Keep getting and processing batches until _next_batch() returns None.
                 try:
-                    result = await process_with_isolation(connection, embedder, [_to_incoming(m) for m in batch])
+                    result = await process_with_isolation(connection, embedder, [_to_incoming(m) for m in batch]) #It processes a batch of messages: validates them, updates companies, generates embeddings when needed, and saves results to PostgreSQL. Failed messages are stored in dead_letters.
                 except psycopg.OperationalError:
                     log.exception("database unavailable; requeueing %d messages and reconnecting", len(batch))
                     for message in batch:
@@ -155,12 +154,12 @@ async def run(idle_exit: float | None = None, embedder: Embedder | None = None) 
                     await _close_quietly(connection)
                     connection = await _reconnect()
                     continue
-                for message in batch:
+                for message in batch: #Acknowledges each message in the batch, telling RabbitMQ: “This message has been handled; you can remove it.”
                     await message.ack()
                 total.add(result)
                 log.info("batch of %d: %d applied, %d dead-lettered", len(batch), result.applied, result.dead_lettered)
         finally:
-            await _close_quietly(connection)
+            await _close_quietly(connection) #Closes the PostgreSQL connection, while ignoring any psycopg.Error raised during closing.
     log.info("stopped: %d applied, %d dead-lettered", total.applied, total.dead_lettered)
     return total
 
@@ -183,12 +182,12 @@ async def _close_quietly(connection: psycopg.AsyncConnection) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--idle-exit", type=float, default=None, metavar="SECONDS", help="stop after the queue has been empty this long")
+    parser.add_argument("--idle-exit", type=float, default=None, metavar="SECONDS", help="stop after the queue has been empty this long") #exits if it waits five seconds for the next message without receiving one, e.g uv run python -m consumer --idle-exit 5
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
         # psycopg's async mode needs a selector event loop, which is not the default on Windows.
-        asyncio.run(run(idle_exit=args.idle_exit), loop_factory=asyncio.SelectorEventLoop)
+        asyncio.run(run(idle_exit=args.idle_exit), loop_factory=asyncio.SelectorEventLoop) #Run the consumer using an event loop compatible with our database library.
     except KeyboardInterrupt:
         log.info("interrupted")
 

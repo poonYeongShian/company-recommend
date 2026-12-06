@@ -33,7 +33,7 @@ ON CONFLICT (registration_number) DO UPDATE SET
 async def load_companies(connection: psycopg.AsyncConnection, registration_numbers: Sequence[str]) -> dict[str, Company]:
     """Fetch and row-lock the given companies, so a concurrent writer cannot interleave with our merge."""
     cursor = await connection.execute(
-        f"SELECT {_COLUMNS} FROM companies WHERE registration_number = ANY(%s) FOR UPDATE",  # type: ignore[arg-type]
+        f"SELECT {_COLUMNS} FROM companies WHERE registration_number = ANY(%s) FOR UPDATE",  # FOR UPDATE locks existing company rows until the transaction finishes.
         (list(registration_numbers),),
     )
     return {

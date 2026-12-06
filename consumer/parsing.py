@@ -50,26 +50,26 @@ class CompanyEvent:
 def parse_message(body: bytes, now: datetime | None = None) -> CompanyEvent:
     """Parse and normalise one message body. Raises `InvalidMessage` if it cannot be used."""
     try:
-        raw = json.loads(body)
+        raw = json.loads(body) #converts the raw message into a Python object.
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise InvalidMessage(f"malformed JSON: {error}") from error
     if not isinstance(raw, dict):
         raise InvalidMessage(f"expected a JSON object, got {type(raw).__name__}")
 
-    kind = _KIND_BY_TYPE.get(raw.get("type"))  # type: ignore[arg-type]  # unhashable values are caught below
+    kind = _KIND_BY_TYPE.get(raw.get("type")) #check type, it is from jsonl original data # type: ignore[arg-type]  # unhashable values are caught below
     if kind is None:
         raise InvalidMessage(f"unknown event type: {raw.get('type')!r}")
 
-    registration_number = _registration_number(raw.get("registrationNumber"))
-    updated_at = _parse_timestamp(raw.get("updatedAt"), now or datetime.now(UTC))
+    registration_number = _registration_number(raw.get("registrationNumber")) # check registration number
+    updated_at = _parse_timestamp(raw.get("updatedAt"), now or datetime.now(UTC)) #check updated time
 
-    if kind == "struck_off":
+    if kind == "struck_off": #struck_off means the company has been removed from the company registry.
         return CompanyEvent(registration_number, kind, updated_at)
 
     data = raw.get("data")
     if not isinstance(data, dict):
         raise InvalidMessage(f"'data' must be an object, got {type(data).__name__}")
-    name = _clean_text(data.get("companyName"))
+    name = _clean_text(data.get("companyName")) #_clean_text(...) removes leading/trailing whitespace and collapses repeated whitespace. e.g "  ABC   Trading  " → "ABC Trading"
     if name is None:
         raise InvalidMessage("missing companyName")
     return CompanyEvent(
