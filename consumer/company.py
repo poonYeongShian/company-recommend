@@ -65,8 +65,8 @@ def _wins(incoming: str, incoming_at: datetime, current: str | None, current_at:
 
 def embedding_text(company: Company) -> str | None:
     """What gets embedded: the business description, or name and industry when the registry sent none."""
-    if company.description:
+    if company.description: #The company's business description, as one string, for example "Coffee shop selling pastries".
         return company.description
-    if company.name:
-        return f"{company.name}. {company.industry}" if company.industry else company.name
+    if company.name: #If there is no description, it uses "{name}. {industry}", for example "Acme. Retail".
+        return f"{company.name}. {company.industry}" if company.industry else company.name #If there is no name either, it uses the name alone. If there is nothing at all, the company is not embedded.
     return None
