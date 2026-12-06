@@ -1,0 +1,29 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug publisher (publish.py)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "producer.publish",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Debug consumer",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "consumer",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Debug API (api.py)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "service",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        }
+    ]
+}

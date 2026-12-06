@@ -51,9 +51,9 @@ def parse_message(body: bytes, now: datetime | None = None) -> CompanyEvent:
     """Parse and normalise one message body. Raises `InvalidMessage` if it cannot be used."""
     try:
         raw = json.loads(body) #converts the raw message into a Python object.
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+    except (UnicodeDecodeError, json.JSONDecodeError) as error: #Catches invalid text encoding or broken JSON,
         raise InvalidMessage(f"malformed JSON: {error}") from error
-    if not isinstance(raw, dict):
+    if not isinstance(raw, dict): #Checks that the parsed JSON is an object, which Python represents as a dictionary: e.g {"type": "company-upserted"}  # Accepted: dict | ["ABC", "DEF"]  # Rejected: list | 123  # Rejected: int
         raise InvalidMessage(f"expected a JSON object, got {type(raw).__name__}")
 
     kind = _KIND_BY_TYPE.get(raw.get("type")) #check type, it is from jsonl original data # type: ignore[arg-type]  # unhashable values are caught below
