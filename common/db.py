@@ -15,7 +15,7 @@ async def connect(url: str) -> psycopg.AsyncConnection:
     """Open a connection, creating the schema (and the vector extension) first if needed."""
     await ensure_schema(url)
     connection = await psycopg.AsyncConnection.connect(url, connect_timeout=CONNECT_TIMEOUT_SECONDS)
-    await register_vector_async(connection)
+    await register_vector_async(connection) #lets your code save embeddings to vector(384) columns and read them back as NumPy arrays.
     return connection
 
 
