@@ -72,14 +72,13 @@ async def _apply_events(connection: psycopg.AsyncConnection, embedder: Embedder,
     for event in events:  #The events list stays in its original arrival order.
         current[event.registration_number] = merge(current.get(event.registration_number), event) # Merge the event into the company's current in-memory record.
 
-    touched = {e.registration_number for e in events}
-    companies = [current[registration_number] for registration_number in touched]
-    stale = [(c, text) for c in companies if (text := embedding_text(c)) is not None and text != c.embedded_text]
+    touched = {e.registration_number for e in events}  # Collect unique company IDs affected by this batch.
+    companies = [current[registration_number] for registration_number in touched]  # Get each affected company's merged record.
+    stale = [(c, text) for c in companies if (text := embedding_text(c)) is not None and text != c.embedded_text]  # Keep companies with available text that differs from their last embedded text.
     if stale:
-        # CPU-bound: run off the event loop so RabbitMQ heartbeats keep flowing.
-        vectors = await asyncio.to_thread(embedder.embed, [text for _, text in stale])
-        embedded = {c.registration_number: replace(c, embedded_text=text, embedding=vector) for (c, text), vector in zip(stale, vectors, strict=True)}
-        companies = [embedded.get(c.registration_number, c) for c in companies]
+        vectors = await asyncio.to_thread(embedder.embed, [text for _, text in stale])  # Generate vectors in a separate thread so RabbitMQ heartbeats can continue.
+        embedded = {c.registration_number: replace(c, embedded_text=text, embedding=vector) for (c, text), vector in zip(stale, vectors, strict=True)}  # Pair each company with its vector and create an updated record keyed by company ID.
+        companies = [embedded.get(c.registration_number, c) for c in companies]  # Use updated records where available; keep the others unchanged.
     await store.save_companies(connection, companies)
 
 
