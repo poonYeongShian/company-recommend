@@ -69,8 +69,8 @@ async def process_batch(connection: psycopg.AsyncConnection, embedder: Embedder,
 
 async def _apply_events(connection: psycopg.AsyncConnection, embedder: Embedder, events: list[CompanyEvent]) -> None:
     current = await store.load_companies(connection, sorted({e.registration_number for e in events})) #It loads existing company records so incoming events can be merged with their current data.For example, an event might supply a new name but no description. Loading the current company lets the worker keep the existing description and check timestamps so older events don’t overwrite newer values.
-    for event in events:  
-        current[event.registration_number] = merge(current.get(event.registration_number), event)
+    for event in events:  #The events list stays in its original arrival order.
+        current[event.registration_number] = merge(current.get(event.registration_number), event) # Merge the event into the company's current in-memory record.
 
     touched = {e.registration_number for e in events}
     companies = [current[registration_number] for registration_number in touched]

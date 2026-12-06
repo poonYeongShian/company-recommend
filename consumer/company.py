@@ -36,24 +36,26 @@ class Company:
 
 def merge(existing: Company | None, event: CompanyEvent) -> Company:
     """Return the company after applying `event`. Never lets an older value override a newer one."""
-    company = existing or Company(event.registration_number)
+    company = existing or Company(event.registration_number)  # Use the stored company, or start a new record.
 
-    if event.kind == "upserted":
-        versions = dict(company.field_updated_at)
-        for name in _DATA_FIELDS:
-            incoming = getattr(event, name)
+    if event.kind == "upserted":  # Only upsert events provide company field values.
+        versions = dict(company.field_updated_at)  # Copy timestamps so the original record stays unchanged.
+        for name in _DATA_FIELDS:  # Check name, description, industry, and state separately.
+            incoming = getattr(event, name)  # Read this field's value from the event.
             if incoming is None:  # blank means "not provided", never "erase"
                 continue
+            # Accept newer values; equal timestamps use a consistent text comparison.
             if _wins(incoming, event.updated_at, getattr(company, name), versions.get(name)):
-                company = replace(company, **{name: incoming})
-                versions[name] = event.updated_at
-        company = replace(company, field_updated_at=versions)
+                company = replace(company, **{name: incoming})  # Create a copy with this field updated.
+                versions[name] = event.updated_at  # Remember the accepted value's source timestamp.
+        company = replace(company, field_updated_at=versions)  # Attach the updated field timestamps.
 
+    # Update status only when no status timestamp exists or this event is newer.
     if company.status_updated_at is None or event.updated_at > company.status_updated_at:
         status: Status = "struck_off" if event.kind == "struck_off" else "active"
         company = replace(company, status=status, status_updated_at=event.updated_at)
 
-    return company
+    return company  # Return the merged record; saving to PostgreSQL happens later.
 
 
 def _wins(incoming: str, incoming_at: datetime, current: str | None, current_at: datetime | None) -> bool:
