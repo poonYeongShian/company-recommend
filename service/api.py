@@ -9,7 +9,7 @@
 import argparse
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Annotated, Final
 
@@ -56,7 +56,7 @@ class SimilarCompanies(CamelModel):
 
 def create_app(database_url: str | None = None, pool_timeout: float = POOL_TIMEOUT_SECONDS) -> FastAPI:
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         url = database_url or config.database_url()
         # Never block startup on the database: create the schema in the background, retrying until it is reachable.
         # (Lets the service start before the consumer has ever run, and before Postgres is up.)
