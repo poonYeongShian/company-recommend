@@ -18,7 +18,7 @@ sends. The 2,518 lines hold 2,000 companies, and these are the problems the code
 | Exact duplicate lines | 68 | Harmless: applying an event twice changes nothing |
 | Arrival order differs from `updatedAt` order | 65 companies | Source time decides, never arrival time |
 | Partial `data` (`companyName` only) | 14 | Blank fields never erase known ones |
-| Blank description in one event, good one in another | 9 companies | Same rule; a naive "latest wins" would erase it |
+| Blank description in one event, good one in another | 1 company | Same rule. In this feed the blank event is the older one, so only the unit tests exercise a blank arriving last, where a naive "latest wins" would erase the description |
 | Company that never has a usable description | 39 | Embedded from name and industry (see below) |
 | `company-struck-off` (no `data`, and no later event for that company) | 8 | Flag the company, keep it |
 | State in mixed case (`KUALA LUMPUR`) | many | Map to the 16 canonical names |
