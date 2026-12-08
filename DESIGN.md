@@ -12,19 +12,19 @@ sends. The 2,518 lines hold 2,000 companies, and these are the problems the code
 |---|---|---|
 | Truncated JSON, or a bare `null` | 5, 6 | Dead-letter |
 | Registration number missing, or an integer (`119`) | 7, 3 | Dead-letter. I do not guess a `SYN-` number |
-| Registration number lowercase or padded (`" syn-001497 "`) | dozens of values | Strip and upper-case. Without this there are 2,053 "companies" |
+| Registration number lowercase or padded (`" syn-001497 "`) | dozens of values | Strip and upper-case. Without this there are 2,052 "companies" |
 | `updatedAt` as epoch milliseconds / without a timezone / missing | 30 / 14 / 7 | Convert from UTC / assume +08:00 / dead-letter |
 | `data` as a string (`companyName=Foo; state=Perak`) or missing | 4, 5 | Dead-letter |
 | Exact duplicate lines | 68 | Harmless: applying an event twice changes nothing |
-| Arrival order differs from `updatedAt` order | 65 companies | Source time decides, never arrival time |
-| Partial `data` (`companyName` only) | 14 | Blank fields never erase known ones |
+| Arrival order differs from `updatedAt` order | 66 companies | Source time decides, never arrival time |
+| Partial `data` (`companyName` only) | 14 | Dead-letter. These are the same rows as the missing registration number / `updatedAt` above, so no valid event is name-only |
 | Blank description in one event, good one in another | 1 company | Same rule. In this feed the blank event is the older one, so only the unit tests exercise a blank arriving last, where a naive "latest wins" would erase the description |
 | Company that never has a usable description | 39 | Embedded from name and industry (see below) |
 | `company-struck-off` (no `data`, and no later event for that company) | 8 | Flag the company, keep it |
 | State in mixed case (`KUALA LUMPUR`) | many | Map to the 16 canonical names |
 | Description of one sentence repeated 60 times | 7 | Collapse to one copy |
 | About 30% of descriptions in Malay (crude keyword count) | ~700 | Multilingual model |
-| Only 178 distinct descriptions across 2,000 companies | | Many exact ties (see Search) |
+| Only 169 distinct descriptions across 2,000 companies (178 as raw text, before repeats are collapsed and stale events dropped) | | Many exact ties (see Search) |
 
 Of the 2,518 messages, 37 are dead-lettered, which is 32 distinct rows because the table is keyed by message id.
 
